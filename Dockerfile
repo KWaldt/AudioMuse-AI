@@ -394,7 +394,7 @@ RUN set -ux; \
             libfftw3-double3=3.3.10-1ubuntu3 \
             libyaml-0-2=0.2.5-1build1 \
             libsamplerate0=0.2.2-4build1 \
-            libsndfile1=1.2.2-1ubuntu5.24.04.1 \
+            libsndfile1 \
             libopenblas0 \
             liblapack3=3.12.0-3build1.1 \
             libgomp1 \
