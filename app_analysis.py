@@ -19,7 +19,7 @@ Main Features:
   guards against a second concurrent main task via `get_active_main_task`.
 """
 
-from flask import Blueprint, request, render_template
+from flask import Blueprint, request, render_template, jsonify
 import uuid
 import logging
 
@@ -37,6 +37,7 @@ import taskqueue
 import database
 
 from app_helper import admit_and_enqueue_main_task
+import analysis_marker
 from error.error_dictionary import ERR_INVALID_REQUEST
 from error.responses import json_error
 
@@ -142,7 +143,7 @@ def start_analysis_endpoint():
     # root, so it must come after the gate, and the lock must span the archive's
     # internal commit so this start cannot retire a task another caller enqueued
     # between our gate read and our archive.
-    return admit_and_enqueue_main_task(
+    response = admit_and_enqueue_main_task(
         job_id=job_id,
         task_type="main_analysis",
         busy_label='analysis',
@@ -156,6 +157,29 @@ def start_analysis_endpoint():
             details={"message": "Task queued."},
         ),
     )
+    if isinstance(response, tuple) and response[1] == 202:
+        # Remember the newest album so the next run can be limited to what was
+        # added after this start (see analysis_marker).
+        analysis_marker.record_start(num_recent_albums)
+    return response
+
+
+@analysis_bp.route('/api/analysis/since_last', methods=['GET'])
+def analysis_since_last_endpoint():
+    """
+    How many albums were added since the last analysis was started.
+    ---
+    tags:
+      - Analysis
+    responses:
+      200:
+        description: The marker saved at the last start and the number of albums now newer than it (null if the marker album is not among the newest albums).
+    """
+    try:
+        return jsonify(analysis_marker.since_last_start()), 200
+    except Exception:
+        logger.exception("Could not work out the albums added since the last analysis")
+        return jsonify({'marker': None, 'albums_since': None, 'error': True}), 200
 
 
 @analysis_bp.route('/api/cleaning/start', methods=['POST'])

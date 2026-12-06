@@ -356,6 +356,44 @@ function displayTaskStatus(task) {
     }
 }
 
+// Shows when the last analysis was started and how many albums were added since,
+// and puts that number into "Number of Recent Albums" (prefill = true on page load).
+async function loadSinceLastAnalysis(prefill) {
+    const hint = document.getElementById('analysis-since-last');
+    if (!hint) return;
+    try {
+        const response = await fetch(startAnalysisEndpointUrl.replace(/\/start$/, '/since_last'));
+        if (!response.ok) return;
+        const data = await response.json();
+        const marker = data.marker;
+        if (!marker) {
+            hint.textContent = 'No analysis start recorded yet - the next start will be remembered.';
+            hint.hidden = false;
+            return;
+        }
+        const started = marker.started_at
+            ? new Date(marker.started_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+            : '?';
+        const album = marker.album_artist ? `"${marker.album_name}" by ${marker.album_artist}` : `"${marker.album_name}"`;
+        let since;
+        if (data.albums_since === null || data.albums_since === undefined) {
+            since = data.error
+                ? 'could not check the albums added since.'
+                : `that album is not among the newest ${data.lookahead || ''} albums any more - set the number yourself.`;
+        } else {
+            const n = data.albums_since;
+            since = `${n} album${n === 1 ? '' : 's'} added since.`;
+            if (prefill && n > 0) {
+                document.getElementById('config-num_recent_albums').value = n;
+            }
+        }
+        hint.textContent = `Last analysis started ${started}, newest album then: ${album} - ${since}`;
+        hint.hidden = false;
+    } catch (error) {
+        console.error('Error loading the last analysis start:', error);
+    }
+}
+
 async function startTask(taskType) {
     disableTaskButtons(true);
     updateCancelButtonState(true);
@@ -422,6 +460,7 @@ async function startTask(taskType) {
             displayTaskStatus({ task_id: result.task_id, task_type: result.task_type, state: 'NEW', progress: 0, details: 'Task enqueued.' });
             lastPolledTaskDetails[result.task_id] = { state: 'NEW', task_type: result.task_type, task_id: result.task_id };
             updateCancelButtonState(false);
+            if (taskType === 'analysis') loadSinceLastAnalysis(false);
         } else {
             throw new Error(apiErrorText(result, result.message || `Failed to start task (HTTP ${response.status}).`));
         }
@@ -556,6 +595,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     console.assert(cancelTaskEndpointUrl, "Missing cancelTaskEndpointUrl url variable");
 
     await fetchConfig();
+    await loadSinceLastAnalysis(true);
     if (!await checkActiveTasks()) {
         await fetchAndDisplayOverallLastTask();
         updateCancelButtonState(true);

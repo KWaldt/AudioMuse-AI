@@ -1752,3 +1752,10 @@ html.dark-mode body .toggle-slider {
         inset: -7px -4px;
     }
 }
+
+/* "Last analysis started ... / N albums added since" under the recent-albums field */
+.since-last-hint {
+    margin: 0.35rem 0 0;
+    font-size: 0.85em;
+    color: var(--text-muted);
+}
